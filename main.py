@@ -93,7 +93,7 @@ def evaluate(p,side):
 NODES=[0]; LIM=[0]; TT={}
 def search(p,side,depth,alpha,beta,ply):
     NODES[0]+=1
-    key=(''.join(p),side)
+    key=(''.join(p),side,depth)
     v=TT.get(key)
     if v is not None: return v
     ms=moves_for(p,side)
@@ -102,9 +102,8 @@ def search(p,side,depth,alpha,beta,ply):
     if depth<=0 and all(len(m[0])==4 for m in ms):
         TT[key]=evaluate(p,side); return TT[key]
     best=-999999
+    nside='w' if side=='b' else 'b'
     for mv,q in ms:
-        if NODES[0]>LIM[0]: break
-        nside='w' if side=='b' else 'b'
         sc=-search(q,nside,depth-1,-beta,-alpha,ply+1)
         if sc>best: best=sc
         if sc>alpha: alpha=sc
@@ -114,11 +113,10 @@ def search(p,side,depth,alpha,beta,ply):
 def choose(pstr,legal):
     parts=pstr.split(' ')
     p=list(parts[0]); side=parts[1]
-    LIM[0]=NODES[0]+15000
     best=None;bs=-999999
     for mv in legal:
         q=apply_str(pstr,mv).split(' ')
-        sc=-search(list(q[0]),q[1],10,-999999,999999,0)
+        sc=-search(list(q[0]),q[1],7,-999999,999999,0)
         if sc>bs: bs=sc;best=mv
     return best
 g=None
