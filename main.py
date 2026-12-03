@@ -147,7 +147,7 @@ def search(p,side,depth,alpha,beta,ply):
 def choose(pstr,legal,clock):
     parts=pstr.split(' ')
     p=list(parts[0]); side=parts[1]
-    budget=int(clock/35)
+    budget=int(clock/45)
     budget=max(budget,1500); budget=min(budget,60000)
     BUDGET[0]=NODES[0]+budget
     NODES[0]=0
