@@ -147,5 +147,5 @@ while True:
     if g.get('status')=='done': break
     while g.get('status')=='your_move':
         mv=choose(g['position'],g['legal_moves'],g.get('clock_left_ms',60000))
-                g=post('/move',{'game':g['game'],'move':mv})
+        g=post('/move',{'game':g['game'],'move':mv})
         if g.get('status')=='done': break
