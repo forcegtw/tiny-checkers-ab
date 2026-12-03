@@ -1,87 +1,131 @@
-# Tiny engine starter (MIT, see LICENSE): a working checkers entry to start
-# from. It plays every game of the gauntlet through the env at
-# MAKEFUN_ENV_URL: POST /game {} serves the game in play, POST /move
-# {game, move} plays a move, and the loop ends when the env answers status
-# "done".
-#
-# Its checkers is one move deep: of the legal moves the env lists (a
-# capture is compulsory, so when one exists they all capture), it plays the
-# one that takes the most pieces, then one that crowns a man, then one that
-# moves a man rather than a king, then the first in the env's order. No
-# clock and no random: the same position always gets the same move, so the
-# trial's replay matches.
-#
-# Make it stronger with a real search under a fixed node or depth budget,
-# never a clock: the env keeps your clock (clock_ms for the trial,
-# clock_left_ms in every answer), and a move sized from it can differ on
-# the replay. The house engines vary by the trial's sealed seed, so a line
-# memorised from one game need not win the next. The rule: this file is
-# the whole engine, at most 4,096 bytes as committed, Python 3.13 standard
-# library only.
-
-import json
-import os
-import sys
-import urllib.error
-import urllib.request
-
-ENV_URL = os.environ.get("MAKEFUN_ENV_URL") or sys.exit("MAKEFUN_ENV_URL is not set")
-FILES = "abcdefgh"
-
-
-def post(path, body):
-    """POST a JSON body to the env and return its JSON answer."""
-    req = urllib.request.Request(
-        ENV_URL + path,
-        data=json.dumps(body).encode(),
-        headers={"content-type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(req) as res:
-            return json.load(res)
-    except urllib.error.HTTPError as e:
-        sys.exit(f"{path}: HTTP {e.code} {e.read().decode(errors='replace')}")
-
-
-def board_of(position):
-    """The position's pieces as {square: letter}, e.g. {"a1": "b", "h8": "W"}.
-
-    The position's first field holds one letter for each dark square, rank by
-    rank from Black's side: a1 c1 e1 g1, b2 d2 f2 h2, ... b8 d8 f8 h8.
-    """
-    board = {}
-    for i, letter in enumerate(position.split()[0]):
-        rank = i // 4
-        file = (i % 4) * 2 + rank % 2
-        board[FILES[file] + str(rank + 1)] = letter
-    return board
-
-
-def squares(move):
-    """A move's squares in turn: "a3c5e7" is ["a3", "c5", "e7"]."""
-    return [move[i:i + 2] for i in range(0, len(move), 2)]
-
-
-def choose(position, legal):
-    """The legal move that takes the most, with the fixed tie-break."""
-    board = board_of(position)
-
-    def rank(move):
-        path = squares(move)
-        piece = board[path[0]]
-        jumps = len(path) - 1 if abs(int(path[1][1]) - int(path[0][1])) == 2 else 0
-        far = "8" if piece == "b" else "1" if piece == "w" else None
-        crowns = far is not None and path[-1][1] == far
-        return (-jumps, not crowns, piece.isupper())
-
-    return min(legal, key=rank)
-
-
+import json,os,sys,urllib.request
+URL=os.environ["MAKEFUN_ENV_URL"]
+def post(path,body):
+    r=urllib.request.Request(URL+path,data=json.dumps(body).encode(),headers={"Content-Type":"application/json"})
+    return json.load(urllib.request.urlopen(r,timeout=60))
+SQ="a1c1e1g1b2d2f2h2a3c3e3g3b4d4f4h4a5c5e5g5b6d6f6h6a7c7e7g7b8d8f8h8"
+IDX={SQ[2*i:2*i+2]:i for i in range(32)}
+FILES="abcdefgh"; RANKS="12345678"
+def nm(i): return SQ[2*i:2*i+2]
+def rc(i):
+    s=nm(i); return FILES.index(s[0]),RANKS.index(s[1])
+def sq(f,r):
+    return IDX[FILES[f]+RANKS[r]] if 0<=f<8 and 0<=r<8 else -1
+DIRS=[(1,1),(-1,1),(1,-1),(-1,-1)]
+NBR=[[-1]*4 for _ in range(32)]
+CAP=[[None]*4 for _ in range(32)]
+for i in range(32):
+    f,r=rc(i)
+    for d,(df,dr) in enumerate(DIRS):
+        j=sq(f+df,r+dr); k=sq(f+2*df,r+2*dr)
+        if j>=0: NBR[i][d]=j
+        if j>=0 and k>=0: CAP[i][d]=(j,k)
+def moves_for(pos,side):
+    own=side; enemy='w' if side=='b' else 'b'; e2=enemy.upper()
+    caps=[]
+    def jumps(i,p,seq,king):
+        res=[]
+        dd=[0,1] if (not king and side=='b') else ([2,3] if not king else range(4))
+        for d in dd:
+            c=CAP[i][d]
+            if c:
+                j,k=c
+                if p[j] in (enemy,e2) and p[k]=='.':
+                    q=list(p); q[i]='.'; q[j]='.'; q[k]=p[i]
+                    piece=p[i]; crowned=False
+                    if piece==own:
+                        rr=RANKS.index(nm(k)[1])
+                        if (side=='b' and rr==7) or (side=='w' and rr==0):
+                            q[k]=piece.upper(); crowned=True
+                    if crowned: res.append((seq+nm(k),q))
+                    else:
+                        deeper=jumps(k,q,seq+nm(k),king)
+                        res.extend(deeper) if deeper else res.append((seq+nm(k),q))
+        return res
+    for i in range(32):
+        pc=pos[i]
+        if pc==own or pc==own.upper():
+            got=jumps(i,pos,nm(i),pc==own.upper())
+            if got: caps.extend(got)
+    if caps: return caps
+    steps=[]
+    for i in range(32):
+        pc=pos[i]
+        if pc==own or pc==own.upper():
+            king=pc==own.upper()
+            dd=[0,1] if (not king and side=='b') else ([2,3] if not king else range(4))
+            for d in dd:
+                j=NBR[i][d]
+                if j>=0 and pos[j]=='.':
+                    q=list(pos); q[j]=pc; q[i]='.'
+                    if pc==own:
+                        rr=RANKS.index(nm(j)[1])
+                        if (side=='b' and rr==7) or (side=='w' and rr==0): q[j]=pc.upper()
+                    steps.append((nm(i)+nm(j),q))
+    return steps
+def apply_str(pos_s,mv):
+    parts=pos_s.split(' '); p=list(parts[0]); side=parts[1]
+    path=[IDX[mv[k*2:k*2+2]] for k in range(len(mv)//2)]
+    capture=len(path)>2
+    piece=p[path[0]]
+    for a,b in zip(path,path[1:]):
+        if capture:
+            fa,ra=rc(a); fb,rb=rc(b)
+            p[sq((fa+fb)//2,(ra+rb)//2)]='.'
+        p[a]='.'; p[b]=piece
+        if piece=='b' and RANKS.index(nm(b)[1])==7: p[b]='B'; break
+        if piece=='w' and RANKS.index(nm(b)[1])==0: p[b]='W'; break
+    nc=0 if capture else int(parts[2])+1
+    return ''.join(p)+' '+('w' if side=='b' else 'b')+' '+str(nc)
+PST_M=[0,4,0,4,0,-4,0,4,4,0,6,0,6,0,6,0,0,6,0,8,0,8,0,6,4,0,8,0,10,0,8,0,0,8,0,10,0,10,0,8,6,0,8,0,8,0,8,0,0,8,0,8,0,8,0,8,8,0,12,0,12,0,8,0]
+PST_K=[0,0,0,0,0,0,0,0,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,0,4,0,4,0,0,0,0,0,4,0,4,0,0,0,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,0,0,0,0,0,0,0]
+def evaluate(p,side):
+    mat=100*(p.count('b')-p.count('w'))+130*(p.count('B')-p.count('W'))
+    pst=0
+    for i in range(32):
+        c=p[i]
+        if c=='b': pst+=PST_M[i]
+        elif c=='w': pst-=PST_M[i]
+        elif c=='B': pst+=PST_K[i]
+        elif c=='W': pst-=PST_K[i]
+    s=mat+pst
+    return s if side=='b' else -s
+NODES=[0]; LIM=[0]; TT={}
+def search(p,side,depth,alpha,beta,ply):
+    NODES[0]+=1
+    key=(''.join(p),side)
+    v=TT.get(key)
+    if v is not None: return v
+    ms=moves_for(p,side)
+    if not ms:
+        TT[key]=-100000+ply; return TT[key]
+    if depth<=0 and all(len(m[0])==4 for m in ms):
+        TT[key]=evaluate(p,side); return TT[key]
+    best=-999999
+    for mv,q in ms:
+        if NODES[0]>LIM[0]: break
+        nside='w' if side=='b' else 'b'
+        sc=-search(q,nside,depth-1,-beta,-alpha,ply+1)
+        if sc>best: best=sc
+        if sc>alpha: alpha=sc
+        if alpha>=beta: break
+    TT[key]=best
+    return best
+def choose(pstr,legal):
+    parts=pstr.split(' ')
+    p=list(parts[0]); side=parts[1]
+    LIM[0]=NODES[0]+15000
+    best=None;bs=-999999
+    for mv in legal:
+        q=apply_str(pstr,mv).split(' ')
+        sc=-search(list(q[0]),q[1],10,-999999,999999,0)
+        if sc>bs: bs=sc;best=mv
+    return best
+g=None
 while True:
-    g = post("/game", {})
-    if g["status"] == "done":
-        break
-    while g["status"] == "your_move":
-        g = post("/move", {"game": g["game"], "move": choose(g["position"], g["legal_moves"])})
-    print(f"game {g['game']}: {g['outcome']} by {g['reason']}", file=sys.stderr)
-print(f"done: {g.get('wins')} won, {g.get('draws')} drawn, {g.get('losses')} lost", file=sys.stderr)
+    g=post('/game',{})
+    if g.get('status')=='done': break
+    while g.get('status')=='your_move':
+        mv=choose(g['position'],g['legal_moves'])
+        g=post('/move',{'game':g['game'],'move':mv})
+        if g.get('status')=='done': break
