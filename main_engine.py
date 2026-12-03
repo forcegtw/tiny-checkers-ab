@@ -146,7 +146,7 @@ class Engine:
  def search(self,board,md=12):
   bd,side,nq=_pb(board);best=None
   for d in range(1,md+1):
-   self.n=0;self.tt={}
+   self.n=0
    try:s,m=self._ab(list(bd),side,d,-INF,INF,nq,True);best=m
    except Budget:break
   if best is None:
@@ -168,6 +168,7 @@ class Engine:
    if e[1]==2 and e[2]<=al:return e[2],None
   if nq>=40:return 0,None
   mv=_gm(bd,side)
+  mv.sort(key=len,reverse=True)
   if not mv:return -10000-d,None
   if d<=0:return _ew(bd) if side=='w' else -_ew(bd),None
   bv=-INF;bm=None;a0=al
