@@ -80,36 +80,26 @@ def apply_str(pos_s,mv):
     return ''.join(p)+' '+('w' if side=='b' else 'b')+' '+str(nc)
 PST_M=[0,4,0,4,0,-4,0,4,4,0,6,0,6,0,6,0,0,6,0,8,0,8,0,6,4,0,8,0,10,0,8,0,0,8,0,10,0,10,0,8,6,0,8,0,8,0,8,0,0,8,0,8,0,8,0,8,8,0,12,0,12,0,8,0]
 PST_K=[0,0,0,0,0,0,0,0,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,0,4,0,4,0,0,0,0,0,4,0,4,0,0,0,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,0,0,0,0,0,0,0]
+MAN=[0]*32; KIN=[0]*32
+for _sq in range(32):
+    _r=_sq>>2; _f=(_sq&3)<<1|(_sq>>2&1)
+    _m=adv.get(_r,0) if False else [0,0,2,4,7,11,16,0][_r]
+    if 2<=_r<=5 and 2<=_f<=5: _m+=3
+    if _f==0 or _f==7: _m-=1
+    if _r==0: _m+= 8 if _f in (2,6) else 4 if _f==4 else 0
+    MAN[_sq]=_m
+    _c=min(_f,7-_f)+min(_r,7-_r)
+    KIN[_sq]=3*_c-6
 def evaluate(p,side):
-    mat=100*(p.count('b')-p.count('w'))+130*(p.count('B')-p.count('W'))
-    pst=0
+    mat=0; pos=0
     for i in range(32):
         c=p[i]
-        if c=='b': pst+=PST_M[i]
-        elif c=='w': pst-=PST_M[i]
-        elif c=='B': pst+=PST_K[i]
-        elif c=='W': pst-=PST_K[i]
-    # back row guard (keep home corners while enemy men remain)
-    if mat>=0:
-        pst+= (p[0]=='b')*8 + (p[28]=='b')*8
-        # advance men when ahead
-    else:
-        pst-= (p[0]=='b')*8 + (p[28]=='b')*8
-    s=mat+pst
-    # endgame conversion: amplify material lead as pieces come off, and add mobility
+        if c=='b': mat+=100; pos+=MAN[i]
+        elif c=='w': mat-=100; pos-=MAN[31-i]
+        elif c=='B': mat+=130; pos+=KIN[i]
+        elif c=='W': mat-=130; pos-=KIN[31-i]
     np_=len(p)-p.count('.')
-    if mat>0: s+=mat*(24-np_)//12
-    elif mat<0: s+=mat*(24-np_)//12
-    mb=mw=0
-    for i in range(32):
-        c=p[i]
-        if c=='b':
-            for j in NBR[i]:
-                if j>=0 and p[j]=='.': mb+=1
-        elif c=='w':
-            for j in NBR[i]:
-                if j>=0 and p[j]=='.': mw+=1
-    s+=mb-mw
+    s=mat+pos+mat*(24-np_)//96
     return s if side=='b' else -s
 NODES=[0]; TT={}
 HIST={}
@@ -132,13 +122,11 @@ def search(p,side,depth,alpha,beta,ply):
         v=evaluate(p,side); TT[key]=(0,v); return v
     best=-999999
     nside='w' if side=='b' else 'b'
-    ms.sort(key=lambda m:(-len(m[0]),-HIST.get((nside,m[0]),0)))
+    ms.sort(key=lambda m:-len(m[0]))
     for mv,q in ms:
         sc=-search(q,nside,depth-1,-beta,-alpha,ply+1)
         if sc>best: best=sc
-        if sc>alpha:
-            alpha=sc
-            if depth>2: HIST[(nside,mv)]=HIST.get((nside,mv),0)+depth*depth
+        if sc>alpha: alpha=sc
         if alpha>=beta: break
     if best<=a0: TT[key]=(1,best)
     elif best>=beta: TT[key]=(2,best)
