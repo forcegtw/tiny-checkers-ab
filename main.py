@@ -23,9 +23,10 @@ for i in range(32):
 def moves_for(pos,side):
     own=side; enemy='w' if side=='b' else 'b'; e2=enemy.upper()
     caps=[]
-    def jumps(i,p,seq,king):
+    def jumps(i,p,seq,king,seen=()):
         res=[]
-        dd=[0,1] if (not king and side=='b') else ([2,3] if not king else range(4))
+        if len(seq)>4*len(seq[2:]): pass
+        dd=range(4) if king else ([0,1] if side=='b' else [2,3])
         for d in dd:
             c=CAP[i][d]
             if c:
@@ -39,7 +40,7 @@ def moves_for(pos,side):
                             q[k]=piece.upper(); crowned=True
                     if crowned: res.append((seq+nm(k),q))
                     else:
-                        deeper=jumps(k,q,seq+nm(k),king)
+                        deeper=jumps(k,q,seq+nm(k),king,seen+(k,))
                         res.extend(deeper) if deeper else res.append((seq+nm(k),q))
         return res
     for i in range(32):
@@ -53,7 +54,7 @@ def moves_for(pos,side):
         pc=pos[i]
         if pc==own or pc==own.upper():
             king=pc==own.upper()
-            dd=[0,1] if (not king and side=='b') else ([2,3] if not king else range(4))
+            dd=range(4) if king else ([0,1] if side=='b' else [2,3])
             for d in dd:
                 j=NBR[i][d]
                 if j>=0 and pos[j]=='.':
@@ -88,7 +89,27 @@ def evaluate(p,side):
         elif c=='w': pst-=PST_M[i]
         elif c=='B': pst+=PST_K[i]
         elif c=='W': pst-=PST_K[i]
+    # back row guard (keep home corners while enemy men remain)
+    if mat>=0:
+        pst+= (p[0]=='b')*8 + (p[28]=='b')*8
+        # advance men when ahead
+    else:
+        pst-= (p[0]=='b')*8 + (p[28]=='b')*8
     s=mat+pst
+    # endgame conversion: amplify material lead as pieces come off, and add mobility
+    np_=len(p)-p.count('.')
+    if mat>0: s+=mat*(24-np_)//12
+    elif mat<0: s+=mat*(24-np_)//12
+    mb=mw=0
+    for i in range(32):
+        c=p[i]
+        if c=='b':
+            for j in NBR[i]:
+                if j>=0 and p[j]=='.': mb+=1
+        elif c=='w':
+            for j in NBR[i]:
+                if j>=0 and p[j]=='.': mw+=1
+    s+=(mb-mw) if side=='b' else (mw-mb)
     return s if side=='b' else -s
 NODES=[0]; TT={}
 class Budget(Exception): pass
@@ -117,8 +138,8 @@ def search(p,side,depth,alpha,beta,ply):
 def choose(pstr,legal,clock):
     parts=pstr.split(' ')
     p=list(parts[0]); side=parts[1]
-    budget=int(clock/70)
-    budget=max(budget,2000); budget=min(budget,80000)
+    budget=int(clock/45)
+    budget=max(budget,1500); budget=min(budget,60000)
     BUDGET[0]=NODES[0]+budget
     NODES[0]=0
     bestmv=legal[0]
