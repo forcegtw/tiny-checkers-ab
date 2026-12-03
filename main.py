@@ -112,6 +112,7 @@ def evaluate(p,side):
     s+=mb-mw
     return s if side=='b' else -s
 NODES=[0]; TT={}
+HIST={}
 class Budget(Exception): pass
 BUDGET=[0]
 def search(p,side,depth,alpha,beta,ply):
@@ -131,11 +132,13 @@ def search(p,side,depth,alpha,beta,ply):
         v=evaluate(p,side); TT[key]=(0,v); return v
     best=-999999
     nside='w' if side=='b' else 'b'
-    ms.sort(key=lambda m:-len(m[0]))
+    ms.sort(key=lambda m:(-len(m[0]),-HIST.get((nside,m[0]),0)))
     for mv,q in ms:
         sc=-search(q,nside,depth-1,-beta,-alpha,ply+1)
         if sc>best: best=sc
-        if sc>alpha: alpha=sc
+        if sc>alpha:
+            alpha=sc
+            if depth>2: HIST[(nside,mv)]=HIST.get((nside,mv),0)+depth*depth
         if alpha>=beta: break
     if best<=a0: TT[key]=(1,best)
     elif best>=beta: TT[key]=(2,best)
@@ -144,7 +147,7 @@ def search(p,side,depth,alpha,beta,ply):
 def choose(pstr,legal,clock):
     parts=pstr.split(' ')
     p=list(parts[0]); side=parts[1]
-    budget=int(clock/45)
+    budget=int(clock/35)
     budget=max(budget,1500); budget=min(budget,60000)
     BUDGET[0]=NODES[0]+budget
     NODES[0]=0
