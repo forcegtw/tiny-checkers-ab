@@ -169,14 +169,18 @@ def main():
   return json.loads(u.urlopen(r,timeout=30).read())
  st=rq('/game',{});gid=st.get('game')
  while True:
-  if st.get('status')=='done':break
+  s=st.get('status')
+  if s=='done':break
+  if s=='over':
+   ng=st.get('next_game')
+   if not ng:break
+   st=rq('/game',{'game':ng});continue
+  if s!='your_move':break
+  gid=st.get('game',gid)
   pos=st.get('position')
   if pos is None:break
-  if st.get('status')=='your_move':
-   gid=st.get('game',gid)
-   mv=Engine(st.get('clock_left_ms',60000)).best_move_str(pos)
-   st=rq('/move',{'game':gid,'move':mv})
-  else:break
+  mv=Engine(st.get('clock_left_ms',60000)).best_move_str(pos)
+  st=rq('/move',{'game':gid,'move':mv})
 
 
 if __name__=='__main__':main()
