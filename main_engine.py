@@ -51,7 +51,10 @@ def _caps(bd,side):
    crown=c.islower() and _r(to)==(0 if c=='w' else 7)
    nc=c.upper() if crown else c
    nb[to]=nc
-   walk(nb,path+[to],cap+[mid],to,nc)
+   if crown:
+    out.append((tuple(path+[to]),tuple(cap+[mid])))
+   else:
+    walk(nb,path+[to],cap+[mid],to,nc)
   if not any_ and cap:out.append((tuple(path),tuple(cap)))
  for sq in range(32):
   c=bd[sq]
