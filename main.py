@@ -109,7 +109,7 @@ def evaluate(p,side):
         elif c=='w':
             for j in NBR[i]:
                 if j>=0 and p[j]=='.': mw+=1
-    s+=(mb-mw) if side=='b' else (mw-mb)
+    s+=mb-mw
     return s if side=='b' else -s
 NODES=[0]; TT={}
 class Budget(Exception): pass
@@ -118,13 +118,17 @@ def search(p,side,depth,alpha,beta,ply):
     NODES[0]+=1
     if NODES[0]>BUDGET[0]: raise Budget()
     key=(''.join(p),side,depth)
-    v=TT.get(key)
-    if v is not None: return v
+    e=TT.get(key)
+    if e is not None:
+        fl,v=e
+        if fl==0: return v
+        if fl==1 and v<=alpha: return v
+        if fl==2 and v>=beta: return v
+    a0=alpha
     ms=moves_for(p,side)
-    if not ms:
-        TT[key]=-100000+ply; return TT[key]
+    if not ms: return -100000+ply
     if depth<=0 and all(len(m[0])==4 for m in ms):
-        TT[key]=evaluate(p,side); return TT[key]
+        v=evaluate(p,side); TT[key]=(0,v); return v
     best=-999999
     nside='w' if side=='b' else 'b'
     ms.sort(key=lambda m:-len(m[0]))
@@ -133,7 +137,9 @@ def search(p,side,depth,alpha,beta,ply):
         if sc>best: best=sc
         if sc>alpha: alpha=sc
         if alpha>=beta: break
-    TT[key]=best
+    if best<=a0: TT[key]=(1,best)
+    elif best>=beta: TT[key]=(2,best)
+    else: TT[key]=(0,best)
     return best
 def choose(pstr,legal,clock):
     parts=pstr.split(' ')
