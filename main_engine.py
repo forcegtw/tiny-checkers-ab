@@ -173,6 +173,7 @@ def main():
   pos=st.get('position')
   if pos is None:break
   if st.get('status')=='your_move':
+   gid=st.get('game',gid)
    mv=Engine(st.get('clock_left_ms',60000)).best_move_str(pos)
    st=rq('/move',{'game':gid,'move':mv})
   else:break
