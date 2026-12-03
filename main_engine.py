@@ -141,7 +141,7 @@ class Budget(Exception):pass
 
 class Engine:
  def __init__(self,clock_left_ms=60000):
-  self.n=0;self.mx=max(1500,min(60000,int(clock_left_ms/45)));self.tt={}
+  self.n=0;self.mx=max(3000,min(100000,clock_left_ms//25));self.tt={}
 
  def search(self,board,md=12):
   bd,side,nq=_pb(board);best=None
