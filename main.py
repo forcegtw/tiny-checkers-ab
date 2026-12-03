@@ -90,9 +90,12 @@ def evaluate(p,side):
         elif c=='W': pst-=PST_K[i]
     s=mat+pst
     return s if side=='b' else -s
-NODES=[0]; LIM=[0]; TT={}
+NODES=[0]; TT={}
+class Budget(Exception): pass
+BUDGET=[0]
 def search(p,side,depth,alpha,beta,ply):
     NODES[0]+=1
+    if NODES[0]>BUDGET[0]: raise Budget()
     key=(''.join(p),side,depth)
     v=TT.get(key)
     if v is not None: return v
@@ -103,6 +106,7 @@ def search(p,side,depth,alpha,beta,ply):
         TT[key]=evaluate(p,side); return TT[key]
     best=-999999
     nside='w' if side=='b' else 'b'
+    ms.sort(key=lambda m:-len(m[0]))
     for mv,q in ms:
         sc=-search(q,nside,depth-1,-beta,-alpha,ply+1)
         if sc>best: best=sc
@@ -110,21 +114,38 @@ def search(p,side,depth,alpha,beta,ply):
         if alpha>=beta: break
     TT[key]=best
     return best
-def choose(pstr,legal):
+def choose(pstr,legal,clock):
     parts=pstr.split(' ')
     p=list(parts[0]); side=parts[1]
-    best=None;bs=-999999
-    for mv in legal:
-        q=apply_str(pstr,mv).split(' ')
-        sc=-search(list(q[0]),q[1],7,-999999,999999,0)
-        if sc>bs: bs=sc;best=mv
-    return best
+    budget=int(clock/70)
+    budget=max(budget,2000); budget=min(budget,80000)
+    BUDGET[0]=NODES[0]+budget
+    NODES[0]=0
+    bestmv=legal[0]
+    order=[]
+    for d in range(1,13):
+        NODES[0]=0
+        best=None;bs=-999999
+        try:
+            for mv in (order or legal):
+                q=apply_str(pstr,mv).split(' ')
+                try:
+                    sc=-search(list(q[0]),q[1],d,-999999,999999,0)
+                except Budget:
+                    break
+                if sc>bs: bs=sc;best=mv
+        except RecursionError:
+            break
+        if NODES[0]>BUDGET[0]: break
+        bestmv=best
+        order=[best]+[m for m in (order or legal) if m!=best]
+        if NODES[0]>budget: break
+    return bestmv
 g=None
 while True:
     g=post('/game',{})
     if g.get('status')=='done': break
     while g.get('status')=='your_move':
-        mv=choose(g['position'],g['legal_moves'])
-        sys.stderr.write('SEND %s %s\n'%(g['game'],mv)); sys.stderr.flush()
-        g=post('/move',{'game':g['game'],'move':mv})
+        mv=choose(g['position'],g['legal_moves'],g.get('clock_left_ms',60000))
+                g=post('/move',{'game':g['game'],'move':mv})
         if g.get('status')=='done': break
