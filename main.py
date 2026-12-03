@@ -127,5 +127,6 @@ while True:
     if g.get('status')=='done': break
     while g.get('status')=='your_move':
         mv=choose(g['position'],g['legal_moves'])
+        sys.stderr.write('SEND %s %s\n'%(g['game'],mv)); sys.stderr.flush()
         g=post('/move',{'game':g['game'],'move':mv})
         if g.get('status')=='done': break
