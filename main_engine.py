@@ -27,22 +27,43 @@ def _jf(bd,sq,side):
  return out
 
 
-def _gm(bd,side):
- # forced captures; chains continue while jumps exist, end on crowning
- caps=[]
- def walk(path,rem):
-  sq=path[-1];c=bd[sq]
-  for to,mid in _jf(bd,sq,side):
-   if mid in rem:continue
+def _caps(bd,side):
+ # env referee jumps() ported exactly: piece lifted from origin first,
+ # each jumped enemy removed immediately, landing must be empty at that
+ # moment; DFS continues while any jump exists; man stops on crowning.
+ out=[]
+ opp='b' if side=='w' else 'w'
+ def jfrom(b,sq,c):
+  r,f=_r(sq),_f(sq);res=[]
+  dirs=[(-1,-1),(-1,1),(1,-1),(1,1)]
+  if c.islower():dirs=[(-1,-1),(-1,1)] if c=='w' else [(1,-1),(1,1)]
+  for a,bb in dirs:
+   tr,tf=r+2*a,f+2*bb
+   if 0<=tr<8 and 0<=tf<8:
+    mid=_sq(r+a,f+bb);to=_sq(tr,tf)
+    if b[mid]!='.' and b[mid].lower()==opp and b[to]=='.':res.append((to,mid))
+  return res
+ def walk(b,path,cap,sq,c):
+  any_=False
+  for to,mid in jfrom(b,sq,c):
+   any_=True
+   nb=list(b);nb[mid]='.'
    crown=c.islower() and _r(to)==(0 if c=='w' else 7)
-   t=list(bd);t[path[0]]='.'
-   for m in rem|{mid}:t[m]='.'
-   t[to]=c.upper() if crown else c
-   if crown or not _jf(t,to,side):caps.append(path+(to,))
-   else:walk(path+(to,),rem|{mid})
+   nc=c.upper() if crown else c
+   nb[to]=nc
+   walk(nb,path+[to],cap+[mid],to,nc)
+  if not any_ and cap:out.append((tuple(path),tuple(cap)))
  for sq in range(32):
-  if bd[sq]!='.' and _ok(bd[sq],side) and _jf(bd,sq,side):walk((sq,),set())
- if caps:return caps
+  c=bd[sq]
+  if c!='.' and c.lower()==side:
+   b=list(bd);b[sq]='.'
+   walk(b,[sq],[],sq,c)
+ return out
+
+
+def _gm(bd,side):
+ caps=_caps(bd,side)
+ if caps:return[p for p,_ in caps]
  q=[]
  for sq in range(32):
   if bd[sq]=='.' or not _ok(bd[sq],side):continue
