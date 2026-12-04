@@ -143,8 +143,8 @@ class Budget(Exception):pass
 
 class Engine:
  def __init__(self,clock_left_ms=60000):
-  # adaptive node budget: clock-ms/10, clamped [8000,300000]
-  self.n=0;self.mx=max(8000,min(300000,clock_left_ms//10));self.tt={}
+  # adaptive node budget: clock-ms/25, clamped [4000,100000]
+  self.n=0;self.mx=max(4000,min(100000,clock_left_ms//25));self.tt={}
 
  def search(self,board,md=12):
   bd,side,nq=_pb(board);best=None
@@ -176,7 +176,7 @@ class Engine:
   if d<=0:return _ew(bd) if side=='w' else -_ew(bd),None
   bv=-INF;bm=None;a0=al
   for p in mv:
-   nd=d-1 if len(p)<=4 else d
+   nd=d-1
    nbd,nq2,ns=_ap(bd,p,side,nq)
    v=-self._ab(nbd,ns,nd,-be,-al,nq2,False)[0]
    if v>bv:bv,bm=v,p
